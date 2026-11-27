@@ -7,7 +7,7 @@ description: Archiviart architecture - runtime workflows between the modules
 
 This page details the main runtime workflows between the components of the
 Archiviart system: the frontend apps, `archiviart-core`, **Keycloak** and
-`archiviart-fs`.
+the storage infrastructure (`archiviart-core/archiviart-infra`).
 
 ## 1. Authentication and session management
 
@@ -64,7 +64,7 @@ Upload, processing and persistence of a new document.
   `archiviart-core`.
 - **Authorization**: the backend intercepts the request and verifies the JWT.
 - **Storage delegation**: on success, the backend forwards the file stream to
-  the **SeaweedFS filer** (`archiviart-fs`).
+  the **SeaweedFS filer** (`archiviart-infra`).
 - **Internal storage processing**
     - **Binary persistence**: the filer splits the file into chunks and stores
       them on the **volume servers**.

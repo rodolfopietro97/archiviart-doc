@@ -11,13 +11,12 @@ relevant module folder.
 
 | Module | What it is | Stack |
 | --- | --- | --- |
-| `archiviart-fs` | Local infrastructure: SeaweedFS + main PostgreSQL | Docker Compose |
-| `archiviart-core` | Backend: HTTP API, OCR worker, CLI, shared services | Go workspace, Gin |
+| `archiviart-core` | Backend: HTTP API, OCR worker, CLI, shared services; its `archiviart-infra/` folder holds the local infrastructure (SeaweedFS + main PostgreSQL) | Go workspace, Gin; Docker Compose |
 | `archiviart-monorepo` | Frontend apps (landing page, Archiviart Docs, …) | Next.js, Turborepo, yarn |
 | `archiviart-smart-contract` | Contracts that anchor CEDiA evidence | Solidity, Hardhat |
 | `archiviart-doc` | This documentation site | MkDocs Material |
 
-Start the modules in this order: **archiviart-fs → archiviart-core → frontends**.
+Start the modules in this order: **infrastructure (`archiviart-core/archiviart-infra`) → archiviart-core → frontends**.
 
 ## Documentation (archiviart-doc)
 
@@ -31,17 +30,23 @@ pip install .                    # python -m pip install --upgrade pip, if neede
 mkdocs serve                     # http://127.0.0.1:8000
 ```
 
-## Infrastructure (archiviart-fs)
+## Infrastructure (archiviart-core/archiviart-infra)
 
-The file system and the main database run in Docker containers. Start Docker,
-then:
+The file system and the main database run in Docker containers, defined in the
+`archiviart-infra` folder of `archiviart-core` (the Compose project is named
+`archiviart-infra`). Start Docker, then:
 
 ```bash
-cd archiviart-fs
-./start.sh                       # docker compose up -d
-./stop.sh                        # stop the containers
-./prune.sh                       # remove containers, volumes and images
+cd archiviart-core/archiviart-infra
+./archiviart-infra.sh start             # start the containers
+./archiviart-infra.sh stop              # stop and remove the containers
+./archiviart-infra.sh restart           # stop, rebuild and start again
+./archiviart-infra.sh prune             # remove containers, images and the SeaweedFS data in volumes/
+./archiviart-infra.sh prune_and_start   # prune, then start from empty
 ```
+
+The script works from any directory. SeaweedFS data lives in
+`archiviart-core/archiviart-infra/volumes/` (git-ignored).
 
 | Service | Port |
 | --- | --- |
@@ -49,10 +54,11 @@ cd archiviart-fs
 | SeaweedFS master | `9333` |
 | SeaweedFS volume | `8080` |
 | SeaweedFS S3 gateway | `8333` |
-| PostgreSQL `archiviart_main_db` (user `archiviart`, password `password`) | `5432` |
+| PostgreSQL `archiviart_main_db` (user `archiviart`, password `password`) | `5432` (or `ARCHIVIART_DB_PORT`) |
 
 If a native PostgreSQL already uses port 5432, set `ARCHIVIART_DB_PORT` (e.g.
-`5433`) in a git-ignored `archiviart-fs/.env` and use the same port in the DSN
+`5433`) in the git-ignored
+`archiviart-core/archiviart-infra/.env` and use the same port in the DSN
 of `archiviart-core/.env`.
 
 ## Backend (archiviart-core)
@@ -67,20 +73,24 @@ cd archiviart-core
 ./build-swagger.sh
 ```
 
-Run the services:
+Run the services with `run.sh` (from any directory: it runs them from the
+`archiviart-core` root, the working directory they need for `.env`,
+`script/tesseract.sh` and `ocr_out/`):
 
 ```bash
-go run ./modules/httpserver/cmd/main.go      # API server (:8083, /api/v1)
-go run ./modules/ocrserver/cmd/main.go       # OCR worker
-docker compose up --build                    # both, using .env.docker
+./run.sh httpserver [run|hot]                # API server (:8083, /api/v1)
+./run.sh ocrserver [run|hot]                 # OCR worker
+./run.sh all [run|hot]                       # both in one terminal; Ctrl+C stops both
+docker compose up --build                    # both in containers, using .env.docker
 ```
 
-Hot reload with [air](https://github.com/air-verse/air):
+`run` (the default) uses `go run`. `hot` rebuilds and restarts the server on
+every Go change with [air](https://github.com/air-verse/air) and the shared
+`.air.toml` (each server builds its own binary in `tmp/`, so both can hot reload
+together). Install air once:
 
 ```bash
 go install github.com/air-verse/air@latest
-~/go/bin/air -v                              # verify the installation
-~/go/bin/air -c .server.air.linux.toml       # .server.air.windows.toml on Windows
 ```
 
 The OCR worker needs `pdftoppm`, `tesseract` and `curl` on the `PATH`.
@@ -102,10 +112,27 @@ yarn install
 yarn dev                         # all apps through Turborepo
 ```
 
-Each authenticated app needs a `.env.local` with `AUTH_SECRET`, the
-`KEYCLOAK_*` variables, `BACKEND_URL` (no trailing slash) and `NEXTAUTH_URL`.
-Each app has its own port (set in its `package.json`); Archiviart Docs runs on
-`http://localhost:3001`.
+Every app reads one shared, git-ignored `archiviart-monorepo/.env.local`:
+copy `.env.example` and fill in `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, the
+`KEYCLOAK_*` variables and `BACKEND_URL` (no trailing slash); the
+`NEXT_PUBLIC_*` URLs and `BLOCKCHAIN_EXPLORER_URL` are optional.
+`AUTH_TRUST_HOST` builds the next-auth callback URLs from the request host, so
+no per-app `NEXTAUTH_URL` is needed. An app's own `.env.local`, or a variable
+set in the shell, overrides a shared value.
+
+Each app has its own port (set in its `package.json`):
+
+| App | Port |
+| --- | --- |
+| Landing page | `3000` |
+| Archiviart Docs | `3001` |
+| Archiviart Expertise | `3003` |
+| Archiviart Market | `3004` |
+| Archiviart Pulse | `3005` |
+| Archiviart Mecenate | `3006` |
+| Archiviart Showcase | `3007` |
+| Archiviart Workspace | `3008` |
+| Archiviart Portal | `3009` |
 
 ## Smart contracts (archiviart-smart-contract)
 

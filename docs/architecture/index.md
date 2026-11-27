@@ -9,8 +9,8 @@ Archiviart adopts a modular, component-based architecture that separates the
 storage infrastructure, the core business logic, security and the client user
 interface:
 
-- **archiviart-fs**: storage infrastructure layer
 - **archiviart-core**: backend business logic and API layer
+- **archiviart-infra** (a folder of `archiviart-core`): storage infrastructure layer
 - **archiviart-monorepo**: frontend and client layer
 - **Keycloak**: authentication server (OIDC)
 
@@ -20,7 +20,7 @@ graph TD
     Core["archiviart-core<br/>Backend (Go / Gin)"]
     Keycloak["Keycloak<br/>Auth Server (OIDC / JWT)"]
 
-    subgraph StorageModule ["archiviart-fs"]
+    subgraph StorageModule ["archiviart-infra (in archiviart-core)"]
         Seaweed["SeaweedFS Filer<br/>Binary Storage"]
         Postgres[("PostgreSQL<br/>archiviart_main_db")]
     end
@@ -32,9 +32,9 @@ graph TD
     Core -->|Metadata, dossiers, events| Postgres
 ```
 
-## archiviart-fs (storage layer)
+## archiviart-infra (storage layer)
 
-`archiviart-fs` is the infrastructure module responsible for the physical and
+`archiviart-infra`, a folder of `archiviart-core`, is the infrastructure module responsible for the physical and
 persistent storage of files (documents, PDFs and attachments). Instead of
 overloading the application database with binary payloads, Archiviart delegates
 file storage to a distributed, containerized file system powered by
@@ -45,8 +45,11 @@ file storage to a distributed, containerized file system powered by
   (`config/s3.json`).
 - **Persistent volumes**: volume data is mapped to `volumes/` for persistent
   retention.
+- **Lifecycle**: `./archiviart-infra.sh start | stop | restart | prune |
+  prune_and_start` manages the containers (`prune` also empties `volumes/`).
 - **Main database**: the same compose file runs PostgreSQL 16
-  (`archiviart_main_db`), used by `archiviart-core` for file metadata,
+  (`archiviart_main_db`, host port `ARCHIVIART_DB_PORT`, default `5432`),
+  used by `archiviart-core` for file metadata,
   dossiers, user metadata and events. See the [ER diagram](../database/er-diagram.md).
 
 ## archiviart-core (backend layer)
@@ -69,7 +72,7 @@ search and orchestration, and acts as an OIDC resource server.
   stored in PostgreSQL.
 - **Asynchronous OCR**: uploads create events (`PENDING → PROCESSING →
   COMPLETED / FAILED`). The `ocrserver` worker polls them in batches and runs
-  `script/tesseract.sh`, which fetches the file from `archiviart-fs` and
+  `script/tesseract.sh`, which fetches the file from the SeaweedFS filer and
   extracts the text with Tesseract (Italian + English).
 
 ## Frontend layer
